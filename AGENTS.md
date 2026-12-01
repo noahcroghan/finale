@@ -72,6 +72,18 @@ The API can't edit or delete scrobbles, so `Lastfm/LastfmWeb.swift` posts to `ww
 
 Each tab has its own `NavigationStack`. Track, album, artist, and user pages are pushed with the `Route` enum and `.routes()` from `Views/Components.swift`.
 
+The profile is a hub, like Apple Music's Library tab: the user header, one row per `ProfileSection` (top lists, listening reports, friends), then recent scrobbles. Add a new profile feature as a `ProfileSection` case (in `Views/ProfileView.swift`) instead of adding to the tab bar or the profile toolbar. Upstream's equivalents are its profile tabs (`lib/util/profile_tab.dart`) and its Tools tab.
+
+#### Listening reports
+
+`Views/ReportView.swift` is a native copy of Last.fm's listening report pages (`/user/<name>/listening-report/week|month|year`). It reuses their colors, chart formulas, and mobile layout. Last.fm doesn't expose report data, and its report pages are behind a bot challenge, so `Lastfm/Report.swift` builds the reports from the API:
+- Totals come from `user.getRecentTracks` with `limit=1`.
+- Top lists come from `user.getWeekly*Chart`, which accepts any range but returns at most 1,000 items.
+- The rest of the stats come from fetching every scrobble in the period, four pages at a time. A year can take around 170 requests.
+- `ReportCache` saves the stats for periods that ended more than 14 days ago.
+
+Periods follow the device's calendar settings.
+
 ## Flutter app
 
 Setup, from the README:

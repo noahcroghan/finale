@@ -159,6 +159,18 @@ nonisolated struct ArtistInfo: Decodable {
     }
 }
 
+/// One of an artist's tags, with a weight from 0 to 100.
+nonisolated struct TagCount: Decodable {
+    var name: String
+    var count: Int
+
+    init(from decoder: Decoder) throws {
+        let json = try decoder.container(keyedBy: Key.self)
+        name = try json.decode(String.self, forKey: "name")
+        count = json.int("count") ?? 0
+    }
+}
+
 enum Period: String, CaseIterable {
     case sevenDays = "7day"
     case oneMonth = "1month"

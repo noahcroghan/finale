@@ -7,6 +7,7 @@ enum Route: Hashable {
     case album(Album)
     case artist(Artist)
     case user(String)
+    case section(username: String, ProfileSection)
 }
 
 extension View {
@@ -17,6 +18,7 @@ extension View {
             case .album(let album): AlbumView(album: album)
             case .artist(let artist): ArtistView(artist: artist)
             case .user(let username): ProfileView(username: username, isMe: false)
+            case .section(let username, let section): section.destination(username: username)
             }
         }
     }
@@ -29,7 +31,8 @@ struct Artwork: View {
     let symbol: String
     /// Looks up the image when `imageID` is nil.
     var resolve: (() async -> String?)?
-    var size: CGFloat = 48
+    /// Nil fills the space offered, without rounded corners.
+    var size: CGFloat? = 48
     var large = false
     var circular = false
 
@@ -47,14 +50,15 @@ struct Artwork: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Image(systemName: symbol)
-                    .font(.system(size: size * 0.4))
+                    .font(.system(size: (size ?? 120) * 0.4))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.quaternary)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: size / 12)))
+        .frame(maxWidth: size == nil ? .infinity : nil, maxHeight: size == nil ? .infinity : nil)
+        .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: (size ?? 0) / 12)))
         .task(id: imageID) {
             if imageID == nil, resolvedID == nil, let resolve {
                 resolvedID = await resolve()
@@ -139,6 +143,7 @@ struct AlbumRow: View {
                 subtitle: album.artist,
                 trailing: album.playCount.map(formatScrobbles),
                 imageID: album.imageID,
+                resolveImage: { await Lastfm.imageID(for: album) },
                 symbol: "square.stack"
             )
         }

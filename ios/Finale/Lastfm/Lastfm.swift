@@ -95,6 +95,101 @@ enum Lastfm {
         try await list("user.getFriends", ["user": username, "page": "\(page)"], path: ["friends", "user"])
     }
 
+    static func lovedTracks(_ username: String, page: Int) async throws -> [Track] {
+        try await list("user.getLovedTracks", ["user": username, "page": "\(page)"], path: ["lovedtracks", "track"])
+    }
+
+    // MARK: Listening reports
+
+    /// The number of scrobbles in a date range.
+    static func scrobbleCount(_ username: String, in interval: DateInterval) async throws -> Int {
+        let response = try await call("user.getRecentTracks", rangeParams(username, interval).merging(["limit": "1"]) { $1 })
+        return response.nested("recenttracks")?.nested("@attr")?.int("total") ?? 0
+    }
+
+    /// Every scrobble in a date range, loading several pages at once.
+    static func scrobbles(
+        _ username: String,
+        in interval: DateInterval,
+        progress: (_ loaded: Int, _ total: Int) -> Void
+    ) async throws -> [Track] {
+        let first = try await scrobblePage(username, interval, page: 1)
+        let totalPages = max(1, first.totalPages)
+        var pages = [1: first.tracks]
+        progress(1, totalPages)
+        try await withThrowingTaskGroup(of: (Int, [Track]).self) { group in
+            var nextPage = 2
+            while nextPage <= totalPages || !group.isEmpty {
+                // Four requests at a time, since Last.fm allows about five a second.
+                while nextPage <= totalPages, nextPage - 1 - pages.count < 4 {
+                    let page = nextPage
+                    group.addTask { (page, try await scrobblePage(username, interval, page: page).tracks) }
+                    nextPage += 1
+                }
+                guard let (page, tracks) = try await group.next() else { break }
+                pages[page] = tracks
+                progress(pages.count, totalPages)
+            }
+        }
+        // The currently playing track has no date, and is on every page.
+        return pages.keys.sorted().flatMap { pages[$0]! }.filter { $0.date != nil }
+    }
+
+    private static func scrobblePage(
+        _ username: String,
+        _ interval: DateInterval,
+        page: Int
+    ) async throws -> (tracks: [Track], totalPages: Int) {
+        var params = rangeParams(username, interval)
+        params["page"] = "\(page)"
+        params["limit"] = "200"
+        var attempt = 0
+        while true {
+            do {
+                let response = try await call("user.getRecentTracks", params).nested("recenttracks")
+                let tracks: [Track] = try response?.list("track") ?? []
+                return (tracks, response?.nested("@attr")?.int("totalPages") ?? 1)
+            } catch let error as LastfmError where error.code == 17 {
+                throw LastfmError(code: 17, message: "\(username) has hidden their recent listening information.")
+            } catch {
+                // Deep pages fail now and then, and long reports can hit the rate limit.
+                attempt += 1
+                guard attempt < 4, !(error is CancellationError) else { throw error }
+                try await Task.sleep(for: .seconds(attempt))
+            }
+        }
+    }
+
+    private static func rangeParams(_ username: String, _ interval: DateInterval) -> [String: String] {
+        [
+            "user": username,
+            "from": "\(Int(interval.start.timeIntervalSince1970))",
+            // Both ends are inclusive.
+            "to": "\(Int(interval.end.timeIntervalSince1970) - 1)",
+        ]
+    }
+
+    static func topArtists(_ username: String, in interval: DateInterval) async throws -> [Artist] {
+        try await list("user.getWeeklyArtistChart", rangeParams(username, interval), path: ["weeklyartistchart", "artist"])
+    }
+
+    static func topAlbums(_ username: String, in interval: DateInterval) async throws -> [Album] {
+        try await list("user.getWeeklyAlbumChart", rangeParams(username, interval), path: ["weeklyalbumchart", "album"])
+    }
+
+    static func topTracks(_ username: String, in interval: DateInterval) async throws -> [Track] {
+        try await list("user.getWeeklyTrackChart", rangeParams(username, interval), path: ["weeklytrackchart", "track"])
+    }
+
+    private static var artistTags: [String: [TagCount]] = [:]
+
+    static func tags(for artist: String) async throws -> [TagCount] {
+        if let tags = artistTags[artist] { return tags }
+        let tags: [TagCount] = try await list("artist.getTopTags", ["artist": artist], path: ["toptags", "tag"])
+        artistTags[artist] = tags
+        return tags
+    }
+
     // MARK: Search
 
     static func searchTracks(_ query: String, page: Int) async throws -> [Track] {
@@ -154,6 +249,13 @@ enum Lastfm {
     static func imageID(for track: Track) async -> String? {
         await cachedImageID("track\u{0}\(track.artist)\u{0}\(track.name)") {
             try await trackInfo(track).track.imageID
+        }
+    }
+
+    /// Album art, for lists like weekly charts that don't include it.
+    static func imageID(for album: Album) async -> String? {
+        await cachedImageID("album\u{0}\(album.artist)\u{0}\(album.name)") {
+            try await albumInfo(album).album.imageID
         }
     }
 
