@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 /// New values for one or more scrobbles. A nil field keeps its current value.
@@ -14,8 +15,8 @@ struct ScrobbleEdit {
     }
 }
 
-/// Editing and deleting scrobbles, which the API doesn't support. These use the Last.fm
-/// website with the cookies from logging in through `WebLoginView`, which WebKit persists.
+/// Features the API doesn't support: editing and deleting scrobbles, and listening reports. These
+/// use the Last.fm website with the cookies from logging in through `WebLoginView`, which WebKit persists.
 enum LastfmWeb {
     /// Last.fm only accepts scrobbles from the last two weeks, and editing re-scrobbles.
     static func canEdit(_ track: Track) -> Bool {
@@ -114,4 +115,93 @@ enum LastfmWeb {
         code: 0,
         message: "Your Last.fm website login has expired. Try again to log in."
     )
+}
+
+// MARK: Listening reports
+
+extension LastfmWeb {
+    enum ReportPage {
+        /// `ReportPage.js`'s JSON, for `ReportContent`.
+        case report(Data)
+        /// Monthly and past reports need Last.fm Pro.
+        case locked
+        case needsLogin
+    }
+
+    /// Set once the website refuses a report that needs Pro, so the app stops asking.
+    static var reportsNeedPro = false
+
+    /// Loads a listening report page in a hidden web view and reads it with `ReportPage.js`.
+    /// The page is behind a bot check that only a browser passes, and it renders its charts
+    /// from tables and data attributes, so a web view reads it more reliably than a plain request.
+    static func report(path: String) async throws -> ReportPage {
+        try await ReportPageLoader().load(URL(string: "https://www.last.fm/\(path)")!)
+    }
+}
+
+private final class ReportPageLoader {
+    private static let script = Bundle.main.url(forResource: "ReportPage", withExtension: "js")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    private static var rules: WKContentRuleList?
+
+    private struct Status: Decodable {
+        let status: String
+    }
+
+    func load(_ url: URL) async throws -> LastfmWeb.ReportPage {
+        let configuration = WKWebViewConfiguration()
+        if let rules = await Self.contentRules() {
+            configuration.userContentController.add(rules)
+        }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        webView.isUserInteractionEnabled = false
+        webView.alpha = 0
+        // WebKit throttles pages that aren't in a window.
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        window?.insertSubview(webView, at: 0)
+        defer {
+            webView.stopLoading()
+            webView.removeFromSuperview()
+        }
+        webView.load(URLRequest(url: url))
+
+        for _ in 0..<60 {
+            try await Task.sleep(for: .milliseconds(500))
+            guard let json = await evaluate(webView),
+                  let data = json.data(using: .utf8),
+                  let status = try? JSONDecoder().decode(Status.self, from: data)
+            else { continue }
+            switch status.status {
+            case "ok": return .report(data)
+            case "locked": return .locked
+            case "login": return .needsLogin
+            default: continue
+            }
+        }
+        throw LastfmError(code: 0, message: "Last.fm's website took too long to load the report.")
+    }
+
+    private func evaluate(_ webView: WKWebView) async -> String? {
+        await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(Self.script) { result, _ in
+                continuation.resume(returning: result as? String)
+            }
+        }
+    }
+
+    /// The report's data is in the HTML, so images, fonts, ads, and other sites' scripts can be skipped.
+    private static func contentRules() async -> WKContentRuleList? {
+        if let rules { return rules }
+        let json = """
+            [
+                {"trigger": {"url-filter": ".*", "resource-type": ["image", "font", "media", "popup"]}, "action": {"type": "block"}},
+                {"trigger": {"url-filter": ".*", "load-type": ["third-party"]}, "action": {"type": "block"}}
+            ]
+            """
+        rules = try? await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "listening-report",
+            encodedContentRuleList: json
+        )
+        return rules
+    }
 }

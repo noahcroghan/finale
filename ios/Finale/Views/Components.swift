@@ -8,6 +8,7 @@ enum Route: Hashable {
     case artist(Artist)
     case user(String)
     case section(username: String, ProfileSection)
+    case report(ReportLink)
 }
 
 extension View {
@@ -19,6 +20,7 @@ extension View {
             case .artist(let artist): ArtistView(artist: artist)
             case .user(let username): ProfileView(username: username, isMe: false)
             case .section(let username, let section): section.destination(username: username)
+            case .report(let link): ReportLinkView(link: link)
             }
         }
     }

@@ -29,7 +29,7 @@ struct WebLoginView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Text("Editing and deleting scrobbles uses the Last.fm website, so you need to log in there once.")
+                Text("Some features, like editing scrobbles and full listening reports, use the Last.fm website, so you need to log in there once.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding()

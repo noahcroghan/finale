@@ -42,6 +42,11 @@ nonisolated struct Album: Hashable, Decodable {
     var imageID: String?
     var playCount: Int?
 
+    init(name: String, artist: String) {
+        self.name = name
+        self.artist = artist
+    }
+
     init(from decoder: Decoder) throws {
         let json = try decoder.container(keyedBy: Key.self)
         // track.getInfo calls it "title".

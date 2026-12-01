@@ -76,13 +76,18 @@ The profile is a hub, like Apple Music's Library tab: the user header, one row p
 
 #### Listening reports
 
-`Views/ReportView.swift` is a native copy of Last.fm's listening report pages (`/user/<name>/listening-report/week|month|year`). It reuses their colors, chart formulas, and mobile layout. Last.fm doesn't expose report data, and its report pages are behind a bot challenge, so `Lastfm/Report.swift` builds the reports from the API:
+`Views/ReportView.swift` is a native copy of Last.fm's listening report pages (`/user/<name>/listening-report/...`). It reuses their layout, colors, chart formulas, and interactions; taps stand in for the website's hovers. The views render `ReportContent` (`Lastfm/ReportContent.swift`), which comes from one of two places.
+
+**Website.** The report pages are behind a bot check that only a browser passes, and they keep their data in the HTML (tables and data attributes for the charts, plus hidden popups), with no separate data requests. `LastfmWeb.report` loads the page in a hidden `WKWebView` using the website login's cookies, blocking images and third-party resources. It then runs `Lastfm/ReportPage.js`, which reads the DOM into JSON that decodes straight into `ReportContent`. If Last.fm changes its markup, update that script. Free accounts get the latest week and year (anyone's), while months and older reports say "Report locked" without Last.fm Pro. Past report URLs look like `/year/2025`, `/year/2026/week/47`, and probably `/year/2026/month/10`. `ReportPeriod.matches` checks that a page is really for the requested period.
+
+**API.** When the website doesn't have the report, `ReportModel` builds the same content from the API, leaving out what only the website has (listener brackets, global averages, new items, artist map, decades, fingerprint, leaderboards, listening time):
 - Totals come from `user.getRecentTracks` with `limit=1`.
 - Top lists come from `user.getWeekly*Chart`, which accepts any range but returns at most 1,000 items.
-- The rest of the stats come from fetching every scrobble in the period, four pages at a time. A year can take around 170 requests.
-- `ReportCache` saves the stats for periods that ended more than 14 days ago.
+- The rest comes from fetching every scrobble in the period, four pages at a time. A year can take around 170 requests.
 
-Periods follow the device's calendar settings.
+`ReportCache` keeps website reports (for six hours while recent) and API stats for periods that ended more than 14 days ago. Weeks run Friday to Thursday like Last.fm's; months and years follow the device calendar. Links in the content are website URLs, and `ReportLink` turns library pages (a day's scrobbles, full charts, loved tracks) into app pages.
+
+The artist map draws Natural Earth's public-domain 1:110m country outlines from `Resources/countries.json`, stored as ISO codes mapped to rings of tenth-degree longitude and latitude.
 
 ## Flutter app
 

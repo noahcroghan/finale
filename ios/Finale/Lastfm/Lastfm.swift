@@ -367,12 +367,12 @@ enum Lastfm {
         return json
     }
 
-    private static let unreserved = CharacterSet(
+    private nonisolated static let unreserved = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
     /// Percent-encodes a form or URL path value.
-    static func encode(_ string: String) -> String {
+    nonisolated static func encode(_ string: String) -> String {
         string.addingPercentEncoding(withAllowedCharacters: unreserved)!
     }
 }
