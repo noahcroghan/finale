@@ -33,3 +33,6 @@ FinaleWidget/Environment.swift
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# Native iOS app: Last.fm keys; see README.md.
+Finale/Env.swift
