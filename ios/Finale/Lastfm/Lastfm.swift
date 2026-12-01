@@ -107,6 +107,23 @@ enum Lastfm {
         return response.nested("recenttracks")?.nested("@attr")?.int("total") ?? 0
     }
 
+    /// When the user first scrobbled, which bounds their listening reports. Saved, since it
+    /// takes two requests: one to count the pages, and one for the last page.
+    static func firstScrobbleDate(_ username: String) async throws -> Date? {
+        let key = "firstScrobble.\(username.lowercased())"
+        if let saved = UserDefaults.standard.object(forKey: key) as? Date { return saved }
+        var params = ["user": username, "limit": "1"]
+        let first = try await call("user.getRecentTracks", params).nested("recenttracks")
+        let pages = first?.nested("@attr")?.int("totalPages") ?? 0
+        guard pages > 0 else { return nil }
+        params["page"] = "\(pages)"
+        let tracks: [Track] = try await call("user.getRecentTracks", params).nested("recenttracks")?.list("track") ?? []
+        // The last page can also have the currently playing track, which has no date.
+        guard let date = tracks.compactMap(\.date).min() else { return nil }
+        UserDefaults.standard.set(date, forKey: key)
+        return date
+    }
+
     /// Every scrobble in a date range, loading several pages at once.
     static func scrobbles(
         _ username: String,

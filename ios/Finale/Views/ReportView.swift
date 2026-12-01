@@ -7,19 +7,38 @@ struct ReportView: View {
     let username: String
 
     @State private var period = ReportPeriod.latest(.week)
+    /// When the user first scrobbled, once known. Reports don't go back further than that.
+    @State private var firstScrobble: Date?
+    @State private var hasNoScrobbles = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                PeriodBar(period: $period)
+                PeriodBar(period: $period, canGoBack: canGoBack)
                 ReportPage(username: username, period: period)
             }
         }
         // A new period starts a fresh report, scrolled to the top.
         .id(period)
         .background(.black)
+        .task {
+            guard firstScrobble == nil, !hasNoScrobbles else { return }
+            let date: Date?
+            do {
+                date = try await Lastfm.firstScrobbleDate(username)
+            } catch {
+                return
+            }
+            guard let date else {
+                hasNoScrobbles = true
+                return
+            }
+            firstScrobble = date
+            // Someone who started scrobbling recently has nothing in the last finished period.
+            if period.end <= date { period = starting(period.kind) }
+        }
         .safeAreaInset(edge: .top) {
-            Picker("Report", selection: Binding(get: { period.kind }, set: { period = .latest($0) })) {
+            Picker("Report", selection: Binding(get: { period.kind }, set: { period = starting($0) })) {
                 ForEach(ReportKind.allCases, id: \.self) { Text($0.title) }
             }
             .pickerStyle(.segmented)
@@ -34,19 +53,39 @@ struct ReportView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .environment(\.colorScheme, .dark)
     }
+
+    /// Whether the previous period has any time after the user's first scrobble.
+    private var canGoBack: Bool {
+        if hasNoScrobbles { return false }
+        guard let firstScrobble else { return true }
+        return period.previous.end > firstScrobble
+    }
+
+    /// The latest finished period, or the current one for someone who started scrobbling since.
+    private func starting(_ kind: ReportKind) -> ReportPeriod {
+        let latest = ReportPeriod.latest(kind)
+        if let firstScrobble, latest.end <= firstScrobble {
+            return ReportPeriod(kind, containing: .now)
+        }
+        return latest
+    }
 }
 
 private struct PeriodBar: View {
     @Binding var period: ReportPeriod
+    let canGoBack: Bool
 
     var body: some View {
         HStack {
             Button("Previous", systemImage: "arrow.left") { period = period.previous }
+                .disabled(!canGoBack)
+                .opacity(canGoBack ? 1 : 0.3)
             Spacer()
             Text(period.title.uppercased()).font(.reportCondensed(20))
             Spacer()
             Button("Next", systemImage: "arrow.right") { period = period.next }
                 .disabled(!period.next.hasStarted)
+                .opacity(period.next.hasStarted ? 1 : 0.3)
         }
         .labelStyle(.iconOnly)
         .font(.system(size: 18, weight: .semibold))
@@ -99,9 +138,6 @@ private struct ReportPage: View {
     @ViewBuilder
     private func sections(_ content: ReportContent) -> some View {
         VStack(alignment: .leading, spacing: 40) {
-            if model.needsWebLogin {
-                LoginPrompt { attempt += 1 }
-            }
             VStack(spacing: 24) {
                 ForEach(content.overview, id: \.kind) { overview in
                     TopItemsCard(overview: overview, hasAlbumGrid: !content.albumGrid.isEmpty)
@@ -124,7 +160,7 @@ private struct ReportPage: View {
                 ReportHeading(text: "Community")
                 ForEach(content.leaderboards.indices, id: \.self) { LeaderboardView(board: content.leaderboards[$0]) }
             }
-            if model.source == .api, !model.needsWebLogin, model.progress == nil, content.headline.total != nil {
+            if model.source == .api, model.progress == nil, content.headline.total != nil {
                 Text("Last.fm’s website doesn’t have this report without Last.fm Pro, so it’s worked out from scrobbles and leaves out some sections.")
                     .font(.footnote)
                     .foregroundStyle(ReportColor.romanBath)
@@ -655,31 +691,10 @@ private struct LeaderboardView: View {
                     .padding(12)
                 }
                 .clipped()
+                .contentShape(.rect)
                 .foregroundStyle(.white)
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// Asks the user to log in to the website, which has more of the report than the API.
-private struct LoginPrompt: View {
-    let reload: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Log in to the Last.fm website to see the full report, with listener brackets, new artists, leaderboards, and more.")
-                .font(.system(size: 14))
-            Button("Log In") {
-                Task {
-                    if await WebLogin.shared.ensureSession() { reload() }
-                }
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(ReportColor.skyDancer)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReportColor.gluon)
     }
 }
 

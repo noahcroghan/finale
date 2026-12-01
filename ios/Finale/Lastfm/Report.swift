@@ -335,8 +335,6 @@ final class ReportModel {
 
     private(set) var content: ReportContent?
     private(set) var source: Source?
-    /// The website has more for this report once the user logs in there.
-    private(set) var needsWebLogin = false
     /// Pages of scrobbles loaded so far.
     private(set) var progress: (loaded: Int, total: Int)?
     private(set) var error: Error?
@@ -359,8 +357,10 @@ final class ReportModel {
 
     func load() async {
         error = nil
-        needsWebLogin = false
-        if await loadFromWebsite() { return }
+        if await loadFromWebsite() {
+            await fillAlbumGrid()
+            return
+        }
         source = .api
         async let summary: Void = loadSummary()
         async let stats: Void = loadStats()
@@ -383,11 +383,17 @@ final class ReportModel {
                 return true
             case .locked:
                 LastfmWeb.reportsNeedPro = true
-            case .needsLogin:
-                needsWebLogin = true
             }
         } catch {}
         return false
+    }
+
+    /// The website only has the album grid on the logged-in user's own report.
+    private func fillAlbumGrid() async {
+        guard content?.albumGrid.isEmpty == true,
+              let albums = try? await Lastfm.topAlbums(username, in: period.interval)
+        else { return }
+        content?.albumGrid = albums.prefix(25).map { ReportContent.GridAlbum(name: $0.name, artist: $0.artist) }
     }
 
     private func use(_ data: Data) -> Bool {

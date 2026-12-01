@@ -46,34 +46,43 @@ struct Artwork: View {
         (imageID ?? resolvedID).map { Lastfm.imageURL($0, large: large) }
     }
 
+    private var shape: AnyShape {
+        circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: (size ?? 0) / 12))
+    }
+
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Image(systemName: symbol)
-                    .font(.system(size: (size ?? 120) * 0.4))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.quaternary)
+        // The image fills the frame from an overlay, so a photo that isn't square can't spill past
+        // the frame and widen what the view takes taps for, like a neighboring card's.
+        Color.clear
+            .frame(width: size, height: size)
+            .frame(maxWidth: size == nil ? .infinity : nil, maxHeight: size == nil ? .infinity : nil)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().accessibilityHidden(true)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: (size ?? 120) * 0.4))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.quaternary)
+                        .accessibilityHidden(true)
+                }
             }
-        }
-        .frame(width: size, height: size)
-        .frame(maxWidth: size == nil ? .infinity : nil, maxHeight: size == nil ? .infinity : nil)
-        .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: (size ?? 0) / 12)))
-        .task(id: imageID) {
-            if imageID == nil, resolvedID == nil, let resolve {
-                resolvedID = await resolve()
+            .clipShape(shape)
+            .contentShape(shape)
+            .task(id: imageID) {
+                if imageID == nil, resolvedID == nil, let resolve {
+                    resolvedID = await resolve()
+                }
             }
-        }
-        // Unlike AsyncImage, this retries when the row reappears after an interrupted load.
-        .task(id: url) {
-            guard url != loadedURL || image == nil else { return }
-            image = nil
-            guard let url, let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            image = UIImage(data: data)
-            loadedURL = url
-        }
+            // Unlike AsyncImage, this retries when the row reappears after an interrupted load.
+            .task(id: url) {
+                guard url != loadedURL || image == nil else { return }
+                image = nil
+                guard let url, let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+                image = UIImage(data: data)
+                loadedURL = url
+            }
     }
 }
 

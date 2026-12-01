@@ -58,7 +58,7 @@ The project uses Swift 6 with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so co
 
 #### Images
 
-Models store a Last.fm image ID, and `Lastfm.imageURL` builds the URL. When a list response has no image, `Artwork` calls its `resolve` closure. For tracks it uses the album art from `track.getInfo`. For artists it scrapes the `header-new-gallery--link` element from the artist's Last.fm page, because the API has no artist images. `ImageIDCache` saves found IDs as JSON in the Caches directory. `Artwork` loads images itself because `AsyncImage` doesn't retry after list-row reuse cancels a load.
+Models store a Last.fm image ID, and `Lastfm.imageURL` builds the URL. When a list response has no image, `Artwork` calls its `resolve` closure. For tracks it uses the album art from `track.getInfo`. For artists it scrapes the `header-new-gallery--link` element from the artist's Last.fm page, because the API has no artist images. `ImageIDCache` saves found IDs as JSON in the Caches directory. `Artwork` loads images itself because `AsyncImage` doesn't retry after list-row reuse cancels a load. It draws the image in an overlay so a non-square photo filling a card can't spill past the frame and take taps meant for neighboring views.
 
 #### Website features
 
@@ -78,14 +78,14 @@ The profile is a hub, like Apple Music's Library tab: the user header, one row p
 
 `Views/ReportView.swift` is a native copy of Last.fm's listening report pages (`/user/<name>/listening-report/...`). It reuses their layout, colors, chart formulas, and interactions; taps stand in for the website's hovers. The views render `ReportContent` (`Lastfm/ReportContent.swift`), which comes from one of two places.
 
-**Website.** The report pages are behind a bot check that only a browser passes, and they keep their data in the HTML (tables and data attributes for the charts, plus hidden popups), with no separate data requests. `LastfmWeb.report` loads the page in a hidden `WKWebView` using the website login's cookies, blocking images and third-party resources. It then runs `Lastfm/ReportPage.js`, which reads the DOM into JSON that decodes straight into `ReportContent`. If Last.fm changes its markup, update that script. Free accounts get the latest week and year (anyone's), while months and older reports say "Report locked" without Last.fm Pro. Past report URLs look like `/year/2025`, `/year/2026/week/47`, and probably `/year/2026/month/10`. `ReportPeriod.matches` checks that a page is really for the requested period.
+**Website.** The report pages are behind a bot check that only a browser passes, and they keep their data in the HTML (tables and data attributes for the charts, plus hidden popups), with no separate data requests. Report pages are public; the website login's cookies only add the album grid on the user's own report (the API fills it in otherwise). `LastfmWeb.report` loads the page in a hidden `WKWebView`, blocking images and third-party resources. It then runs `Lastfm/ReportPage.js`, which reads the DOM into JSON that decodes straight into `ReportContent`. If Last.fm changes its markup, update that script. Free accounts get the latest week and year (anyone's), while months and older reports say "Report locked" without Last.fm Pro. Past report URLs look like `/year/2025`, `/year/2026/week/47`, and probably `/year/2026/month/10`. `ReportPeriod.matches` checks that a page is really for the requested period.
 
 **API.** When the website doesn't have the report, `ReportModel` builds the same content from the API, leaving out what only the website has (listener brackets, global averages, new items, artist map, decades, fingerprint, leaderboards, listening time):
 - Totals come from `user.getRecentTracks` with `limit=1`.
 - Top lists come from `user.getWeekly*Chart`, which accepts any range but returns at most 1,000 items.
 - The rest comes from fetching every scrobble in the period, four pages at a time. A year can take around 170 requests.
 
-`ReportCache` keeps website reports (for six hours while recent) and API stats for periods that ended more than 14 days ago. Weeks run Friday to Thursday like Last.fm's; months and years follow the device calendar. Links in the content are website URLs, and `ReportLink` turns library pages (a day's scrobbles, full charts, loved tracks) into app pages.
+`ReportCache` keeps website reports (for six hours while recent) and API stats for periods that ended more than 14 days ago. Weeks run Friday to Thursday like Last.fm's; months and years follow the device calendar. Reports don't go back past the user's first scrobble (`Lastfm.firstScrobbleDate`, saved after the first lookup), and someone who started scrobbling after the latest finished period starts on the current one. Links in the content are website URLs, and `ReportLink` turns library pages (a day's scrobbles, full charts, loved tracks) into app pages.
 
 The artist map draws Natural Earth's public-domain 1:110m country outlines from `Resources/countries.json`, stored as ISO codes mapped to rings of tenth-degree longitude and latitude.
 

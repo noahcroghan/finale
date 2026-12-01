@@ -125,15 +125,30 @@ extension LastfmWeb {
         case report(Data)
         /// Monthly and past reports need Last.fm Pro.
         case locked
-        case needsLogin
     }
 
-    /// Set once the website refuses a report that needs Pro, so the app stops asking.
-    static var reportsNeedPro = false
+    private static let reportsNeedProKey = "reportsNeedProCheckedAt"
+
+    /// Whether the website refused a report that needs Pro in the last day, so the app doesn't
+    /// spend a page load asking again for every past report.
+    static var reportsNeedPro: Bool {
+        get {
+            let checked = UserDefaults.standard.double(forKey: reportsNeedProKey)
+            return checked > 0 && Date.now.timeIntervalSince1970 - checked < 86_400
+        }
+        set {
+            if newValue {
+                UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: reportsNeedProKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: reportsNeedProKey)
+            }
+        }
+    }
 
     /// Loads a listening report page in a hidden web view and reads it with `ReportPage.js`.
-    /// The page is behind a bot check that only a browser passes, and it renders its charts
-    /// from tables and data attributes, so a web view reads it more reliably than a plain request.
+    /// Report pages are public, but they're behind a bot check that only a browser passes, and
+    /// they render their charts from tables and data attributes, which a web view reads reliably.
+    /// The website login's cookies only add the album grid, on the user's own report.
     static func report(path: String) async throws -> ReportPage {
         try await ReportPageLoader().load(URL(string: "https://www.last.fm/\(path)")!)
     }
@@ -174,7 +189,6 @@ private final class ReportPageLoader {
             switch status.status {
             case "ok": return .report(data)
             case "locked": return .locked
-            case "login": return .needsLogin
             default: continue
             }
         }

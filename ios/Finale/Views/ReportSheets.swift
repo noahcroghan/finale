@@ -313,6 +313,7 @@ struct AlbumGridSheet: View {
                         Toggle("Album info on grid", isOn: $showsInfo)
                         Toggle("Include borders", isOn: $bordered)
                     }
+                    .tint(ReportColor.bruniGreen)
                     .font(.system(size: 15, weight: .medium))
                     .padding(.horizontal, 24)
                     if let rendered {

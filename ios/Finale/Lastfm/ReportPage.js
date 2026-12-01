@@ -28,9 +28,7 @@
     }
     // Monthly and past reports need Last.fm Pro.
     if (!$('.js-scrobble-stats-history-data')) {
-        const status = /Report locked/i.test(document.body?.innerText ?? '')
-            ? 'locked'
-            : $('form[action*="login"]') ? 'login' : 'loading';
+        const status = /Report locked/i.test(document.body?.innerText ?? '') ? 'locked' : 'loading';
         return JSON.stringify({ status });
     }
 
