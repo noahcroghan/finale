@@ -13,6 +13,8 @@ struct ProfileView: View {
     let isMe: Bool
 
     @State private var tab = Tab.recent
+    @State private var scrobbleChanges: [Track: ScrobbleChange] = [:]
+    @State private var isManagingScrobbles = false
     @AppStorage("period") private var period = Period.sevenDays
 
     var body: some View {
@@ -41,11 +43,15 @@ struct ProfileView: View {
                 if isMe {
                     ToolbarItem {
                         Menu("Account", systemImage: "person.crop.circle") {
+                            Button("Manage Scrobbles", systemImage: "pencil") { isManagingScrobbles = true }
                             Link("View on Last.fm", destination: URL(string: "https://www.last.fm/user/\(username)")!)
                             Button("Log Out", role: .destructive) { Session.shared.logOut() }
                         }
                     }
                 }
+            }
+            .navigationDestination(isPresented: $isManagingScrobbles) {
+                ScrobbleManagerView(username: username)
             }
     }
 
@@ -55,7 +61,13 @@ struct ProfileView: View {
         case .recent:
             PagedList { try await Lastfm.recentTracks(username, page: $0) } header: {
                 UserHeader(username: username)
-            } row: { TrackRow(track: $0) }
+            } row: { track in
+                if isMe {
+                    RecentScrobbleRow(track: track, change: $scrobbleChanges[track])
+                } else {
+                    TrackRow(track: track)
+                }
+            }
         case .artists:
             PagedList { try await Lastfm.topArtists(username, period: period, page: $0) } row: { ArtistRow(artist: $0) }
         case .albums:

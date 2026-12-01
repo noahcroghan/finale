@@ -1,7 +1,7 @@
 import Foundation
 
 /// A string-backed coding key, so models can decode Last.fm's loosely typed
-/// JSON without declaring a `CodingKeys` enum for every response shape.
+/// JSON without declaring a `CodingKeys` enum for every response format.
 nonisolated struct Key: CodingKey, ExpressibleByStringLiteral {
     let stringValue: String
     var intValue: Int? { nil }

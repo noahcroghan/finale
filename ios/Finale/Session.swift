@@ -11,7 +11,7 @@ final class Session {
 
     private init() {
         let defaults = UserDefaults.standard
-        // Carry over the login from the Flutter version of the app so updating doesn't log users out.
+        // Copy the login saved by the Flutter version of the app so updating doesn't log users out.
         if defaults.string(forKey: "name") == nil,
            let name = defaults.string(forKey: "flutter.name"),
            let key = defaults.string(forKey: "flutter.key") {
@@ -30,6 +30,7 @@ final class Session {
     }
 
     func logOut() {
+        Task { await LastfmWeb.clearSession() }
         UserDefaults.standard.removeObject(forKey: "name")
         UserDefaults.standard.removeObject(forKey: "key")
         username = nil

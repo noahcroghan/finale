@@ -36,13 +36,24 @@ enum Lastfm {
         try await call("user.getInfo", ["user": username]).decode(User.self, forKey: "user")
     }
 
-    static func recentTracks(_ username: String, page: Int) async throws -> [Track] {
+    static func recentTracks(
+        _ username: String,
+        page: Int,
+        from: Date? = nil,
+        to: Date? = nil,
+        limit: Int = pageSize
+    ) async throws -> [Track] {
+        var params = [
+            "user": username,
+            "page": "\(page)",
+            "limit": "\(limit)",
+            "extended": "1",
+            "sk": Session.shared.key ?? "",
+        ]
+        params["from"] = from.map { "\(Int($0.timeIntervalSince1970))" }
+        params["to"] = to.map { "\(Int($0.timeIntervalSince1970))" }
         do {
-            var tracks: [Track] = try await list(
-                "user.getRecentTracks",
-                ["user": username, "page": "\(page)", "extended": "1", "sk": Session.shared.key ?? ""],
-                path: ["recenttracks", "track"]
-            )
+            var tracks: [Track] = try await list("user.getRecentTracks", params, path: ["recenttracks", "track"])
             // The currently playing track is included at the top of every page.
             if page > 1, tracks.first?.isNowPlaying == true {
                 tracks.removeFirst()
@@ -258,7 +269,8 @@ enum Lastfm {
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
-    private static func encode(_ string: String) -> String {
+    /// Percent-encodes a form or URL path value.
+    static func encode(_ string: String) -> String {
         string.addingPercentEncoding(withAllowedCharacters: unreserved)!
     }
 }

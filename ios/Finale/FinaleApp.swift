@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct FinaleApp: App {
     init() {
-        // AsyncImage caches through URLCache; the default is too small for artwork-heavy lists.
+        // Artwork downloads through URLSession.shared, which caches in URLCache. The default size is too small for lists of artwork.
         URLCache.shared = URLCache(memoryCapacity: 32 << 20, diskCapacity: 256 << 20)
     }
 
@@ -40,6 +40,9 @@ struct MainView: View {
                 ScrobbleView()
             }
             .tabItem { Label("Scrobble", systemImage: "plus.circle") }
+        }
+        .sheet(isPresented: Bindable(WebLogin.shared).isPresented, onDismiss: { WebLogin.shared.finish(false) }) {
+            WebLoginView()
         }
     }
 }

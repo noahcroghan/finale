@@ -104,6 +104,8 @@ struct EntityRow: View {
 struct TrackRow: View {
     let track: Track
     var showsArtist = true
+    /// Replaces the trailing date or play count.
+    var note: String?
 
     var body: some View {
         NavigationLink(value: Route.track(track)) {
@@ -120,6 +122,7 @@ struct TrackRow: View {
     }
 
     private var trailing: String? {
+        if let note { return note }
         if track.isNowPlaying { return "Now playing" }
         if let date = track.date { return formatDate(date) }
         return track.playCount.map(formatScrobbles)

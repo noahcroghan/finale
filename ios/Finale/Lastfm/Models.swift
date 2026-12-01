@@ -1,6 +1,6 @@
 import Foundation
 
-// Each model decodes from every response shape Last.fm uses for it, so one
+// Each model decodes from every response format Last.fm uses for it, so one
 // type covers e.g. recent scrobbles, top tracks, search results, and album
 // track listings.
 
